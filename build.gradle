@@ -123,6 +123,7 @@ legacyForge {
     runs {
         client {
             client()
+            environment 'LD_LIBRARY_PATH', '/usr/lib64'
             systemProperty 'forge.logging.markers', ''
             systemProperty 'forge.enabledGameTestNamespaces', mod_id as String
             programArguments.addAll '--username', 'tgstyle', '--width', '1920', '--height', '1080'
@@ -311,7 +312,7 @@ tasks.named('reobfJar') {
 
 def devSyncScript = null
 for (def dir = rootDir; dir != null && devSyncScript == null; dir = dir.parentFile) {
-    def candidate = new File(dir, '#scripts/mods-devsync.gradle')
+    def candidate = new File(dir, '#scripts/gradle/mods-devsync.gradle')
     if (candidate.isFile()) { devSyncScript = candidate }
 }
 if (devSyncScript != null) {
