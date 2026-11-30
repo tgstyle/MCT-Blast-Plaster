@@ -273,6 +273,7 @@ public class ExplosionEventHandler {
         }
       }
       finally {
+        BlastPlasterUtil.dedupeReleasedSelfDrops(pendingRealDrops);
         BlastPlasterUtil.setDtDestroyIgnored(false);
         BlastPlasterUtil.setDropSuppression(false);
         BlastPlasterUtil.clearEjectedPositions();
@@ -887,6 +888,7 @@ public class ExplosionEventHandler {
   @SubscribeEvent public void onItemEntityJoin(EntityJoinLevelEvent event) {
     if (event.getLevel().isClientSide()) { return; }
     if (!(event.getEntity() instanceof ItemEntity item)) { return; }
+    BlastPlasterUtil.recordReleasedSelfDrop(item);
     if (BlastPlasterUtil.shouldSuppressItemDrop(item)) { event.setCanceled(true); }
   }
 

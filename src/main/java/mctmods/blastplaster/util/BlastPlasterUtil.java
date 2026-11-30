@@ -9,13 +9,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HugeMushroomBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -69,6 +72,10 @@ public class BlastPlasterUtil {
     private static final Map<ResourceKey<Level>, Map<Long, Long>> blastPositions = new HashMap<>();
     private static final Map<ResourceKey<Level>, Map<Long, Long>> ejectKnockOnPositions = new HashMap<>();
     private static final Set<BlockPos> ejectedPositions = new HashSet<>();
+    private static BlockPos releasingPos;
+    private static Item releasingItem;
+    private static int releasedCount;
+    private static final List<PendingDrop> releasedSelfDrops = new ArrayList<>();
 
     static {
         for (int x = -1; x <= 1; x++) {
@@ -126,7 +133,8 @@ public class BlastPlasterUtil {
 
     public static boolean shouldSuppressItemDrop(ItemEntity item) {
         if (!suppressingDrops || item.getPersistentData().getBoolean(BYPASS_TAG).orElse(false)) { return false; }
-        return ejectedPositions.isEmpty() || ejectedPositions.contains(item.blockPosition());
+        BlockPos at = item.blockPosition();
+        return !at.equals(releasingPos) && (ejectedPositions.isEmpty() || ejectedPositions.contains(at));
     }
 
     public static void addVerticalColumn(List<BlockStatePosWrapper> extras, Set<BlockPos> affectedPos, Level level, BlockPos pos, Block blockType) {
@@ -263,9 +271,54 @@ public class BlastPlasterUtil {
         BranchBlock.destroyMode = ignored ? DynamicTrees.DestroyMode.IGNORE : DynamicTrees.DestroyMode.SLOPPY;
     }
 
-    public static void clearExplodedBlock(ServerLevel level, BlockPos pos) {
-        level.removeBlockEntity(pos);
-        level.destroyBlock(pos, false);
+    public static void recordReleasedSelfDrop(ItemEntity item) {
+        if (!item.blockPosition().equals(releasingPos)) { return; }
+        if (item.getItem().is(releasingItem)) { releasedCount += item.getItem().getCount(); }
+    }
+
+    private static int countInner(BlockEntity blockEntity, Item item) {
+        int total = 0;
+        if (blockEntity instanceof Container container) {
+            for (int i = 0; i < container.getContainerSize(); i++) {
+                ItemStack stack = container.getItem(i);
+                if (stack.is(item)) { total += stack.getCount(); }
+            }
+        }
+        return total;
+    }
+
+    public static void dedupeReleasedSelfDrops(List<PendingDrop> pending) {
+        for (PendingDrop released : releasedSelfDrops) {
+            for (int i = 0; i < pending.size(); i++) {
+                PendingDrop candidate = pending.get(i);
+                if (candidate.pos().equals(released.pos()) && candidate.stack().is(released.stack().getItem())) {
+                    pending.remove(i);
+                    break;
+                }
+            }
+        }
+        releasedSelfDrops.clear();
+    }
+
+    public static void clearExplodedBlock(ServerLevel level, BlockPos pos, BlockState state, boolean releaseContents) {
+        if (!releaseContents) {
+            level.removeBlockEntity(pos);
+            level.destroyBlock(pos, false);
+            return;
+        }
+        Item self = state.getBlock().asItem();
+        int inner = countInner(level.getBlockEntity(pos), self);
+        releasingPos = pos.immutable();
+        releasingItem = self;
+        releasedCount = 0;
+        try {
+            level.destroyBlock(pos, false);
+            for (int i = inner; i < releasedCount; i++) { releasedSelfDrops.add(new PendingDrop(Vec3.atCenterOf(pos), new ItemStack(self), false)); }
+        }
+        finally {
+            releasingPos = null;
+            releasingItem = null;
+        }
     }
 
     public static void finalizeExplodedBlock(ServerLevel level, BlockPos pos, BlockState state, Config.ExplosionMode effectiveMode, boolean realDropOccurred, float visualSpawnChance) {
@@ -276,7 +329,7 @@ public class BlastPlasterUtil {
         } else if (effectiveMode == Config.ExplosionMode.EJECT_DROPS) {
             if (!realDropOccurred && Config.view(level).enableFakeTossedBlocks() && level.getRandom().nextFloat() < visualSpawnChance) { spawnVisualTossedBlock(level, pos, state); }
         }
-        clearExplodedBlock(level, pos);
+        clearExplodedBlock(level, pos, state, effectiveMode == Config.ExplosionMode.EJECT_DROPS);
     }
 
 
