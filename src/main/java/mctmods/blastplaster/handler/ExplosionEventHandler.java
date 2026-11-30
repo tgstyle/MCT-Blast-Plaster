@@ -61,17 +61,20 @@ public class ExplosionEventHandler {
     private static final int SWEEP_EVERY = 100;
     private static final List<DelayedTask> DELAYED = new ArrayList<>();
     private static final Field exploderField;
+    private static final Field damagesTerrainField;
 
     static {
-        exploderField = findExploderField();
+        exploderField = findExplosionField("exploder", "field_77283_e");
         if (exploderField == null) { BlastPlaster.logger.warn("Explosion source field not found, falling back to the placing entity"); }
+        damagesTerrainField = findExplosionField("damagesTerrain", "field_82755_b");
+        if (damagesTerrainField == null) { BlastPlaster.logger.warn("Explosion terrain damage field not found, treating every explosion as damaging terrain"); }
     }
 
     public ExplosionEventHandler() { MinecraftForge.EVENT_BUS.register(this); }
 
-    private static Field findExploderField() {
+    @Nullable private static Field findExplosionField(String name, String srgName) {
         for (Field field : Explosion.class.getDeclaredFields()) {
-            if (!field.getName().equals("exploder") && !field.getName().equals("field_77283_e")) { continue; }
+            if (!field.getName().equals(name) && !field.getName().equals(srgName)) { continue; }
             field.setAccessible(true);
             return field;
         }
@@ -176,6 +179,8 @@ public class ExplosionEventHandler {
 
         if (Config.view(world).enableExplosionFlash()) { spawnImmediateExplosionVisuals(world, explosionCenter); }
         if (Config.view(world).enableExplosionSmoke()) { spawnExplosionSmoke(world, explosionCenter); }
+
+        if (sparesTerrain(explosion)) { return; }
 
         ExplosionMode mode = Config.view(world).getExplosionMode();
         ExplosionMode effectiveMode = (isPlayerIgnitedTNT && Config.view(world).playerTNTAlwaysDrops()) ? ExplosionMode.EJECT_DROPS : mode;
@@ -334,6 +339,15 @@ public class ExplosionEventHandler {
             catch (Exception e) { BlastPlaster.debug("Explosion source lookup failed: {}", String.valueOf(e)); }
         }
         return explosion.getExplosivePlacedBy();
+    }
+
+    private static boolean sparesTerrain(Explosion explosion) {
+        if (damagesTerrainField == null) { return false; }
+        try { return !damagesTerrainField.getBoolean(explosion); }
+        catch (IllegalAccessException e) {
+            BlastPlaster.debug("Explosion terrain damage lookup failed: {}", String.valueOf(e));
+            return false;
+        }
     }
 
     private boolean isCustomEntity(Entity exploder, EntityLivingBase indirect) {
