@@ -123,6 +123,7 @@ legacyForge {
     runs {
         client {
             client()
+            jvmArgument('-XX:StartFlightRecording=maxsize=512M,dumponexit=true,filename=logs/profile.jfr,settings=profile')
             environment 'LD_LIBRARY_PATH', '/usr/lib64'
             systemProperty 'forge.logging.markers', ''
             systemProperty 'forge.enabledGameTestNamespaces', mod_id as String
@@ -130,6 +131,7 @@ legacyForge {
         }
         server {
             server()
+            jvmArgument('-XX:StartFlightRecording=maxsize=512M,dumponexit=true,filename=logs/profile.jfr,settings=profile')
             systemProperty 'forge.logging.markers', ''
             systemProperty 'forge.enabledGameTestNamespaces', mod_id as String
             programArguments.addAll '--nogui'
