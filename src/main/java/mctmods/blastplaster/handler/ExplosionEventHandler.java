@@ -269,6 +269,7 @@ public class ExplosionEventHandler {
             }
         }
         finally {
+            BlastPlasterUtil.dedupeReleasedSelfDrops(pendingRealDrops);
             BlastPlasterUtil.setDtDestroyIgnored(false);
             BlastPlasterUtil.setDropSuppression(false);
             BlastPlasterUtil.clearEjectedPositions();
@@ -295,6 +296,7 @@ public class ExplosionEventHandler {
         Entity entity = event.getEntity();
 
         if (entity instanceof EntityItem) {
+            BlastPlasterUtil.recordReleasedSelfDrop((EntityItem) entity);
             if (BlastPlasterUtil.shouldSuppressItemDrop((EntityItem) entity)) { event.setCanceled(true); }
             return;
         }
