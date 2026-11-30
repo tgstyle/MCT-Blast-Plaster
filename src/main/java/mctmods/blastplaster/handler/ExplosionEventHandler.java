@@ -144,6 +144,9 @@ public class ExplosionEventHandler {
       if (Config.view(level).enableExplosionFlash()) { spawnImmediateExplosionVisuals(serverLevel, explosionCenter); }
       if (Config.view(level).enableExplosionSmoke()) { spawnExplosionSmoke(serverLevel, explosionCenter); }
 
+      Explosion.BlockInteraction interaction = explosion.getBlockInteraction();
+      if (interaction == Explosion.BlockInteraction.KEEP || interaction == Explosion.BlockInteraction.TRIGGER_BLOCK) { return; }
+
       ExplosionMode mode = Config.view(level).getExplosionMode();
       ExplosionMode effectiveMode = (isPlayerIgnitedTNT && Config.view(level).playerTNTAlwaysDrops()) ? ExplosionMode.EJECT_DROPS : mode;
       WorldHealerSaveDataSupplier worldHealer = (effectiveMode == ExplosionMode.HEAL) ? BlastPlaster.getWorldHealer(serverLevel) : null;
