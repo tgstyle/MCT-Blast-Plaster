@@ -121,6 +121,7 @@ runs {
     client { run ->
         println "DEBUG client block: project.mod_id=${project.mod_id}"
 
+        run.jvmArguments.add '-XX:StartFlightRecording=maxsize=512M,dumponexit=true,filename=logs/profile.jfr,settings=profile'
         run.systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id as String
         run.arguments = ['--username', 'tgstyle', '--width', '1920', '--height', '1080']
     }
@@ -128,6 +129,7 @@ runs {
     server { run ->
         println "DEBUG server block: project.mod_id=${project.mod_id}"
 
+        run.jvmArguments.add '-XX:StartFlightRecording=maxsize=512M,dumponexit=true,filename=logs/profile.jfr,settings=profile'
         run.systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id as String
         run.argument '--nogui'
     }
