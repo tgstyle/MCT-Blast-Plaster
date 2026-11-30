@@ -172,6 +172,7 @@ public class ExplosionEventHandler {
 
     Map<BlockPos, BlockStatePosWrapper> eoSnapshot = null;
     boolean eoActive = Config.isExplosionOverhaulEnabled() && eoClusterMethod != null && eoCraterMethod != null && eoGetPowerMethod != null;
+    if (!explosion.interactsWithBlocks() && !eoActive) { return; }
     if (eoActive) { eoSnapshot = buildEoSnapshot(serverLevel, explosion, explosionCenter, currentTick); }
 
     boolean forcePlayerTNTDrops = isPlayerIgnitedTNT && Config.view(level).playerTNTAlwaysDrops();
