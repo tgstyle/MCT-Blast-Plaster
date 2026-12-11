@@ -1,4 +1,11 @@
 pluginManagement {
+    def commonProps = new Properties()
+    new File(settingsDir.parentFile, 'common/common-26.2.properties').withInputStream { commonProps.load(it) }
+    plugins {
+        id 'net.neoforged.gradle.userdev' version commonProps['plugin_userdev']
+        id 'org.jetbrains.gradle.plugin.idea-ext' version commonProps['plugin_idea_ext']
+        id 'org.gradle.toolchains.foojay-resolver-convention' version commonProps['plugin_foojay']
+    }
     repositories {
         gradlePluginPortal()
         maven { url = 'https://maven.neoforged.net/releases' }
@@ -6,7 +13,7 @@ pluginManagement {
 }
 
 plugins {
-    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+    id 'org.gradle.toolchains.foojay-resolver-convention'
 }
 
 rootProject.name = 'MCT-Blast-Plaster'

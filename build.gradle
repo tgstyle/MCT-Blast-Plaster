@@ -5,33 +5,35 @@ import java.security.MessageDigest
 plugins {
     id 'idea'
     id 'maven-publish'
-    id 'net.neoforged.gradle.userdev' version '7.1.38'
-    id 'org.jetbrains.gradle.plugin.idea-ext' version '1.1.6'
+    id 'net.neoforged.gradle.userdev'
+    id 'org.jetbrains.gradle.plugin.idea-ext'
     id 'eclipse'
 }
 
 class JarStamp {
-    static String hash(Set<File> files, File versionProps, File root) {
+    static String hash(Set<File> files, List<File> versionProps, File root) {
         def digest = MessageDigest.getInstance('SHA-256')
         files.sort { it.path }.each { File file ->
             digest.update(root.toPath().relativize(file.toPath()).toString().getBytes('UTF-8'))
             digest.update(file.bytes)
         }
-        versionProps.readLines().findAll { !it.startsWith('#') && !it.startsWith('build_number=') }.sort().each { digest.update(it.getBytes('UTF-8')) }
+        versionProps.collectMany { it.readLines() }.findAll { !it.startsWith('#') && !it.startsWith('build_number=') }.sort().each { digest.update(it.getBytes('UTF-8')) }
         digest.digest().encodeHex().toString()
     }
 
-    static boolean changed(Set<File> files, File versionProps, File root, File stamp) { !stamp.isFile() || stamp.text != hash(files, versionProps, root) }
-}
-
-configurations.configureEach {
-    resolutionStrategy {
-        force 'com.google.guava:guava:32.1.3-jre'
-    }
+    static boolean changed(Set<File> files, List<File> versionProps, File root, File stamp) { !stamp.isFile() || stamp.text != hash(files, versionProps, root) }
 }
 
 def versionProps = new Properties()
+def commonProps = file('../common/common-26.2.properties')
+commonProps.withInputStream { versionProps.load(it) }
 file('version.properties').withInputStream { versionProps.load(it) }
+
+configurations.configureEach {
+    resolutionStrategy {
+        force "com.google.guava:guava:${versionProps['version_guava']}"
+    }
+}
 
 def gradleProps = new Properties()
 file('gradle.properties').withInputStream { gradleProps.load(it) }
@@ -44,7 +46,7 @@ println "-> build.gradle applying version: $version (build ${version_buildnumber
 
 group = 'mctmods.blastplaster'
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+java.toolchain.languageVersion = JavaLanguageVersion.of(versionProps['version_java'] as int)
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
@@ -68,6 +70,8 @@ ext {
     mod_authors = gradleProps['mod_authors']
     mod_description = gradleProps['mod_description']
 }
+
+versionProps.stringPropertyNames().findAll { !ext.has(it) && !project.hasProperty(it) }.each { ext.set(it, versionProps[it]) }
 
 def version_replaces = {
     [
@@ -151,7 +155,7 @@ if (customGradle.exists()) {
 }
 
 def stampInputs = files(sourceSets.main.java.srcDirs, sourceSets.main.resources.srcDirs, file('gradle.properties'), file('build.gradle'), rootProject.file('custom.gradle')).asFileTree
-def stampProps = file('version.properties')
+def stampProps = [commonProps, file('version.properties')]
 def stampRoot = rootDir
 def stampFile = layout.buildDirectory.file('jar-inputs.sha256')
 def stampStage = stage ? "-${stage}" : ""
