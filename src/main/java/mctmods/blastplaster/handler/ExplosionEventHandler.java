@@ -6,6 +6,7 @@ import mctmods.blastplaster.Config.ExplosionMode;
 import mctmods.blastplaster.helper.BlockStatePosWrapper;
 import mctmods.blastplaster.util.BlastPlasterUtil;
 import mctmods.blastplaster.util.BlockConversions;
+import mctmods.blastplaster.util.SpawnAfterBreak;
 import mctmods.blastplaster.util.TreeCollector;
 import mctmods.blastplaster.worldhealer.WorldHealerSaveDataSupplier;
 
@@ -92,7 +93,7 @@ public class ExplosionEventHandler {
   private static final Map<ResourceKey<Level>, Map<Long, Long>> recentTntPunches = new HashMap<>();
   private static final Map<BlockPos, Long> lastProcessedPositions = new HashMap<>();
 
-  @SubscribeEvent public void onDetonate(ExplosionEvent.Detonate event) {
+  @SubscribeEvent(priority = EventPriority.LOWEST) public void onDetonate(ExplosionEvent.Detonate event) {
     Level level = event.getLevel();
     if (level.isClientSide()) { return; }
 
@@ -203,7 +204,7 @@ public class ExplosionEventHandler {
             } else if (Config.view(level).playerTNTDropFullBlocks()) {
               pendingRealDrops.add(new BlastPlasterUtil.PendingDrop(Vec3.atCenterOf(pos), new ItemStack(state.getBlock()), true));
             } else {
-              state.spawnAfterBreak(serverLevel, pos, ItemStack.EMPTY, indirectIsPlayer);
+              SpawnAfterBreak.call(state, serverLevel, pos, ItemStack.EMPTY, indirectIsPlayer);
               BlockEntity be = serverLevel.getBlockEntity(pos);
               LootParams.Builder builder = new LootParams.Builder(serverLevel)
                       .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
@@ -224,7 +225,7 @@ public class ExplosionEventHandler {
             if (BlastPlasterUtil.isDynamicTrees(state) && Config.view(level).dtSpecialDrops()) {
               BlastPlasterUtil.addDynamicTreesDropsToPending(pendingRealDrops, serverLevel, pos, state, false);
             } else {
-              state.spawnAfterBreak(serverLevel, pos, ItemStack.EMPTY, indirectIsPlayer);
+              SpawnAfterBreak.call(state, serverLevel, pos, ItemStack.EMPTY, indirectIsPlayer);
               BlockEntity be = serverLevel.getBlockEntity(pos);
               LootParams.Builder builder = new LootParams.Builder(serverLevel)
                       .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
@@ -256,7 +257,7 @@ public class ExplosionEventHandler {
             if (BlastPlasterUtil.isDynamicTrees(state) && Config.view(level).dtSpecialDrops()) {
               BlastPlasterUtil.addDynamicTreesDropsToPending(pendingRealDrops, serverLevel, pos, state, false);
             } else {
-              state.spawnAfterBreak(serverLevel, pos, ItemStack.EMPTY, indirectIsPlayer);
+              SpawnAfterBreak.call(state, serverLevel, pos, ItemStack.EMPTY, indirectIsPlayer);
               BlockEntity be = serverLevel.getBlockEntity(pos);
               LootParams.Builder builder = new LootParams.Builder(serverLevel)
                       .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))

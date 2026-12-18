@@ -83,16 +83,7 @@ public class WorldHealerSaveDataSupplier extends SavedData {
           }
   );
 
-  public static final SavedDataType<WorldHealerSaveDataSupplier> TYPE = new SavedDataType<>(
-          ID,
-          lvl -> {
-            WorldHealerSaveDataSupplier w = new WorldHealerSaveDataSupplier();
-            w.level = lvl;
-            return w;
-          },
-          ignored -> CODEC,
-          null
-  );
+  public static final SavedDataType<WorldHealerSaveDataSupplier> TYPE = new SavedDataType<>(ID, WorldHealerSaveDataSupplier::new, CODEC);
 
   private Level level;
   private final TickingHealList healTask = new TickingHealList();
