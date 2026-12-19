@@ -32,6 +32,8 @@ public class WorldEventHandler {
   @SubscribeEvent
   public void onUnload(LevelEvent.Unload event) {
     if (event.getLevel().isClientSide()) { return; }
-    worldHealers.remove((ServerLevel) event.getLevel());
+    ServerLevel level = (ServerLevel) event.getLevel();
+    ExplosionEventHandler.flushLevel(level);
+    worldHealers.remove(level);
   }
 }

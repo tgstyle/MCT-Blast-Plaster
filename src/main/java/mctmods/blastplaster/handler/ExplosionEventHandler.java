@@ -20,7 +20,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
@@ -92,6 +91,7 @@ public class ExplosionEventHandler {
   private static final String PLAYER_LIT_TAG = "BlastPlasterPlayerLit";
   private static final Map<ResourceKey<Level>, Map<Long, Long>> recentTntPunches = new HashMap<>();
   private static final Map<BlockPos, Long> lastProcessedPositions = new HashMap<>();
+  private static final List<DelayedTask> DELAYED = new ArrayList<>();
 
   @SubscribeEvent(priority = EventPriority.LOWEST) public void onDetonate(ExplosionEvent.Detonate event) {
     Level level = event.getLevel();
@@ -284,7 +284,7 @@ public class ExplosionEventHandler {
       }
 
       if (!pendingRealDrops.isEmpty()) {
-        serverLevel.getServer().execute(() -> {
+        schedule(serverLevel, 2, () -> {
           for (BlastPlasterUtil.PendingDrop p : pendingRealDrops) {
             ItemEntity item = new ItemEntity(serverLevel, p.pos().x, p.pos().y + 0.5, p.pos().z, p.stack());
             if (p.isGentle()) { BlastPlasterUtil.applyGentleTossVelocity(item, serverLevel); } else { BlastPlasterUtil.applyTossVelocity(item, serverLevel); }
@@ -293,7 +293,7 @@ public class ExplosionEventHandler {
         });
       }
 
-      if (Config.view(level).enableExplosionFlash()) { placeTemporaryLight(serverLevel, BlockPos.containing(explosionCenter), Config.view(level).getExplosionFlashLightLevel(), Config.view(level).getExplosionFlashDuration()); }
+      if (Config.view(level).enableExplosionFlash()) { placeTemporaryLight(event.getAffectedBlocks(), serverLevel, BlockPos.containing(explosionCenter), Config.view(level).getExplosionFlashLightLevel(), Config.view(level).getExplosionFlashDuration()); }
     }
   }
 
@@ -958,17 +958,16 @@ public class ExplosionEventHandler {
     int burstInterval = 15;
     final int numBursts = Math.max(1, duration / burstInterval);
     BlastPlaster.debug("Smoke: count {}, duration {}, {} bursts scheduled from tick {}", particleCount, duration, numBursts, level.getServer().getTickCount());
-    int baseTick = level.getServer().getTickCount();
 
     for (int i = 0; i < numBursts; i++) {
       final int delay = i * burstInterval;
       final int smokeCount = (i == 0) ? particleCount * 2 : particleCount;
       final double yOffset = 0.25 + (i * 0.06);
       final int burstIndex = i;
-      level.getServer().schedule(new TickTask(baseTick + delay, () -> {
+      schedule(level, delay, () -> {
         BlastPlaster.debug("Smoke burst {} of {}: {} particles at server tick {}", burstIndex + 1, numBursts, smokeCount, level.getServer().getTickCount());
         level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, center.x, center.y + yOffset, center.z, smokeCount, 1.2, 0.7, 1.2, 0.04);
-      }));
+      });
     }
   }
 
@@ -979,7 +978,6 @@ public class ExplosionEventHandler {
 
     int flashCount = Config.view(level).getExplosionFlashParticleCount();
     int pulses = Config.view(level).getExplosionFlashPulses();
-    int baseTick = level.getServer().getTickCount();
 
     for (int i = 0; i < pulses; i++) {
       final int delay = i * 3;
@@ -988,17 +986,18 @@ public class ExplosionEventHandler {
       final double yBase = center.y + 0.5 + (i * 0.15);
       final int pulseIndex = i;
 
-      level.getServer().schedule(new TickTask(baseTick + delay, () -> {
+      schedule(level, delay, () -> {
         level.sendParticles(ColorParticleOption.create(ParticleTypes.FLASH, 1.0f, 1.0f, 1.0f), center.x, yBase, center.z, count, spread, spread, spread, 0.0);
         if (pulseIndex == 0) {
           level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, center.x, center.y, center.z, 6, 0.0, 0.0, 0.0, 0.0);
           level.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y + 0.3, center.z, 45, 0.0, 1.0, 1.0, 0.0);
-        } else { level.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y + 0.3, center.z, 25, 0.6, 0.6, 0.6, 0.0); }
-      }));
+        }
+        else { level.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y + 0.3, center.z, 25, 0.6, 0.6, 0.6, 0.0); }
+      });
     }
   }
 
-  private static void placeTemporaryLight(ServerLevel level, BlockPos center, int lightLevel, int duration) {
+  private static void placeTemporaryLight(List<BlockPos> toBlow, ServerLevel level, BlockPos center, int lightLevel, int duration) {
     if (lightLevel <= 0 || duration < 1) { return; }
     BlockPos spot = airSpot(level, center);
     if (spot == null) { return; }
@@ -1008,11 +1007,50 @@ public class ExplosionEventHandler {
     long key = spot.asLong();
     burning.put(key, now + duration);
     level.setBlock(spot, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, lightLevel), Block.UPDATE_CLIENTS);
-    int currentTick = level.getServer().getTickCount();
-    level.getServer().schedule(new TickTask(currentTick + duration, () -> {
+    toBlow.remove(spot);
+    schedule(level, duration, () -> {
       burning.remove(key);
       if (level.getBlockState(spot).is(Blocks.LIGHT)) { level.setBlock(spot, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS); }
-    }));
+    });
+  }
+
+  private record DelayedTask(ResourceKey<Level> dimension, long runTick, Runnable action) {}
+
+  public static void schedule(ServerLevel level, int delay, Runnable action) { DELAYED.add(new DelayedTask(level.dimension(), level.getGameTime() + Math.max(1, delay), action)); }
+
+  public static void runDelayedTasks(ServerLevel level) {
+    if (DELAYED.isEmpty()) { return; }
+    long now = level.getGameTime();
+    List<DelayedTask> due = null;
+    Iterator<DelayedTask> it = DELAYED.iterator();
+    while (it.hasNext()) {
+      DelayedTask task = it.next();
+      if (!task.dimension().equals(level.dimension()) || now < task.runTick()) { continue; }
+      if (due == null) { due = new ArrayList<>(); }
+      due.add(task);
+      it.remove();
+    }
+    if (due == null) { return; }
+    for (DelayedTask task : due) { runTask(task); }
+  }
+
+  public static void flushLevel(ServerLevel level) {
+    List<DelayedTask> pending = new ArrayList<>();
+    Iterator<DelayedTask> it = DELAYED.iterator();
+    while (it.hasNext()) {
+      DelayedTask task = it.next();
+      if (task.dimension().equals(level.dimension())) {
+        pending.add(task);
+        it.remove();
+      }
+    }
+    for (DelayedTask task : pending) { runTask(task); }
+    burningLights.remove(level.dimension());
+  }
+
+  private static void runTask(DelayedTask task) {
+    try { task.action().run(); }
+    catch (Exception e) { BlastPlaster.LOGGER.error("BlastPlaster delayed task failed", e); }
   }
 
   @Nullable private static BlockPos airSpot(ServerLevel level, BlockPos center) {
