@@ -22,4 +22,9 @@ public class WorldTickEventHandler {
       worldHealer.onTick();
     }
   }
+
+  @SubscribeEvent public void onWorldTickEnd(LevelTickEvent.Post event) {
+    if (event.getLevel().isClientSide) { return; }
+    ExplosionEventHandler.runDelayedTasks((ServerLevel) event.getLevel());
+  }
 }
