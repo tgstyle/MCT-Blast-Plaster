@@ -17,6 +17,7 @@ public class WorldTickEventHandler {
     if (event.level.isClientSide) { return; }
     if (event.phase != TickEvent.Phase.END) { return; }
     ServerLevel level = (ServerLevel) event.level;
+    ExplosionEventHandler.runDelayedTasks(level);
     RegionSnapshotHealer.onLevelTick(level);
     WorldHealerSaveDataSupplier worldHealer = BlastPlaster.getWorldHealer(level);
     if (worldHealer != null) { worldHealer.onTick(); }
