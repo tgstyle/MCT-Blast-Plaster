@@ -89,7 +89,7 @@ public class ExplosionEventHandler {
   private static final Map<ResourceKey<Level>, Map<Long, Long>> recentTntPunches = new HashMap<>();
   private static final Map<BlockPos, Long> lastProcessedPositions = new HashMap<>();
 
-  @SubscribeEvent public void onDetonate(ExplosionEvent.Detonate event) {
+  @SubscribeEvent(priority = EventPriority.LOWEST) public void onDetonate(ExplosionEvent.Detonate event) {
     Level level = event.getLevel();
     if (event.getLevel().isClientSide) { return; }
 
